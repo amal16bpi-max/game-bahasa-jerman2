@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Game Kosakata Bahasa Jerman</title>
+  <style>
+    :root{
+      --primary:#1e293b;
+      --accent:#2563eb;
+      --bg:#f1f5f9;
+    }
+    body{
+      margin:0;
+      font-family:Segoe UI, sans-serif;
+      background:var(--bg);
+      color:#0f172a;
+    }
+    header{
+      background:var(--primary);
+      color:white;
+      padding:1rem 2rem;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+    }
+    header button{
+      background:white;
+      color:var(--primary);
+      border:none;
+      padding:.5rem 1rem;
+      border-radius:8px;
+      cursor:pointer;
+    }
+    main{max-width:1100px;margin:auto;padding:2rem;}
+    .hidden{display:none;}
+    .panel{
+      background:white;
+      border-radius:18px;
+      padding:2rem;
+      box-shadow:0 10px 30px rgba(0,0,0,.1);
+    }
+    h2{margin-top:0;}
+    input,textarea{
+      width:100%;
+      padding:.7rem;
+      border-radius:10px;
+      border:1px solid #cbd5e1;
+      margin-bottom:1rem;
+    }
+    button{
+      padding:.7rem 1.4rem;
+      border:none;
+      border-radius:10px;
+      background:var(--accent);
+      color:white;
+      cursor:pointer;
+      font-size:1rem;
+    }
+    .secondary{background:#64748b;}
+    .timer{font-size:3rem;text-align:center;font-weight:bold;margin:1rem 0;}
+    .word{font-size:2.4rem;text-align:center;margin:1rem 0;letter-spacing:1px;}
+    .info{text-align:center;margin-top:1rem;font-weight:600;}
+  </style>
+</head>
+<body>
+<header>
+  <strong>🎓 Media Pembelajaran Bahasa Jerman</strong>
+  <div>
+    <button onclick="showDashboard()">Dashboard</button>
+    <button onclick="showGame()">Main</button>
+  </div>
+</header>
+
+<main>
+  <!-- DASHBOARD -->
+  <section id="dashboard" class="panel">
+    <h2>Dashboard Guru</h2>
+    <h3>Tambah Kartu Kosakata</h3>
+    <input id="title" placeholder="Kata utama (contoh: Schwimmbad)" />
+    <textarea id="words" placeholder="Kosakata / kata tabu (pisahkan koma)
+contoh: schwimmen, nass, Wasser"></textarea>
+    <button onclick="addCard()">Simpan Kartu</button>
+    <p id="saveInfo"></p>
+
+    <h3>Pengaturan Waktu</h3>
+    <input type="number" id="timeInput" value="60" />
+    <button onclick="setTimer()">Simpan Waktu</button>
+  </section>
+
+  <!-- GAME -->
+  <section id="game" class="panel hidden">
+    <h2>Mode Permainan</h2>
+    <div class="timer" id="timer">00:00</div>
+    <div class="word" id="currentWord">Tekan Mulai</div>
+    <div style="text-align:center;">
+      <button onclick="startGame()">Mulai</button>
+      <button class="secondary" onclick="nextWord()">Lewati</button>
+      <button onclick="startSpeech()">🎤 Jawab</button>
+    </div>
+    <div class="info" id="speechInfo"></div>
+  </section>
+</main>
+
+<script>
+let cards = JSON.parse(localStorage.getItem('cards')||'[]');
+let score = 0;(localStorage.getItem('cards')||'[]');
+let timerValue = parseInt(localStorage.getItem('time')) || 60;
+let words = [];
+let interval;
+let recognition;
+let micReady = false;
+
+function showDashboard(){
+  dashboard.classList.remove('hidden');
+  game.classList.add('hidden');
+}
+function showGame(){
+  game.classList.remove('hidden');
+  dashboard.classList.add('hidden');
+}
+
+function addCard(){
+  const title = document.getElementById('title').value.trim();
+  const list = document.getElementById('words').value.split(',').map(w=>w.trim().toLowerCase());
+  if(!title||list.length===0) return;
+  cards.push({title:title.toLowerCase(), words:list});
+  localStorage.setItem('cards',JSON.stringify(cards));
+  saveInfo.innerText='✔ Kartu tersimpan di perangkat';
+}
+
+function setTimer(){
+  timerValue = parseInt(timeInput.value);
+  localStorage.setItem('time',timerValue);
+  alert('Waktu tersimpan');
+}
+
+function startGame(){
+  if(cards.length===0) return alert('Belum ada kartu');
+  score = 0;
+  speechInfo.innerText='Skor: 0';
+  const shuffled = cards.sort(()=>Math.random()-0.5);
+  words = [];
+  shuffled.forEach(c=>{ words.push(c.title, ...c.words); });
+  nextWord();
+  startTimer();
+}(){
+  if(cards.length===0) return alert('Belum ada kartu');
+  const card = cards[Math.floor(Math.random()*cards.length)];
+  words = [card.title,...card.words];
+  nextWord();
+  startTimer();
+}
+
+function startTimer(){
+  clearInterval(interval);
+  let t = timerValue;
+  timer.innerText=format(t);
+  interval=setInterval(()=>{
+    t--; timer.innerText=format(t);
+    if(t<=0) clearInterval(interval);
+  },1000);
+}
+
+function nextWord(){
+  if(words.length===0){
+    currentWord.innerText='Selesai';
+    speechInfo.innerText='Permainan selesai. Skor benar: '+score;
+    return;
+  }
+  currentWord.innerText = words.shift();
+  speak(currentWord.innerText);
+}(){
+  if(words.length===0){currentWord.innerText='Selesai'; return;}
+  currentWord.innerText = words.shift();
+  speak(currentWord.innerText);
+}
+
+function speak(text){
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang='de-DE';
+  speechSynthesis.speak(u);
+}
+
+function startSpeech(){
+  const SR = window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR) return alert('Browser tidak mendukung microphone');
+  if(!recognition){
+    recognition = new SR();
+    recognition.lang='de-DE';
+    micReady = true;
+  }
+  recognition.start();
+  recognition.onresult = e =>{
+    const said = e.results[0][0].transcript.toLowerCase();
+    const target = currentWord.innerText.toLowerCase();
+    if(said.includes(target)){
+      score++;
+      speechInfo.innerHTML='✔ Benar: '+said+' | Skor: '+score;
+      speechInfo.style.color='green';
+      document.body.style.background='#dcfce7';
+      setTimeout(()=>document.body.style.background='var(--bg)',300);
+      nextWord();
+    } else {
+      speechInfo.innerHTML='✖ Salah: '+said+' | Skor: '+score;
+      speechInfo.style.color='red';
+      document.body.style.background='#fee2e2';
+      setTimeout(()=>document.body.style.background='var(--bg)',300);
+    }
+  }
+}(){
+  const SR = window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR) return alert('Browser tidak mendukung microphone');
+  recognition = new SR();
+  recognition.lang='de-DE';
+  recognition.start();
+  recognition.onresult = e =>{
+    const said = e.results[0][0].transcript.toLowerCase();
+    const target = currentWord.innerText.toLowerCase();
+    if(said.includes(target)){
+      speechInfo.innerText='✔ Benar: '+said;
+      nextWord();
+    } else {
+      speechInfo.innerText='✖ Salah: '+said;
+    }
+  }
+}
+
+function format(s){
+  return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+}
+</script>
+</body>
+</html>
